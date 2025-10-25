@@ -1,0 +1,191 @@
+###############################################################################
+# SERVER-SIDE TIMEOUT TESTS
+# TimeoutServer - Testing Server Behavior Under Timeout Conditions
+###############################################################################
+#
+# This file contains tests to verify SERVER-SIDE timeout behavior
+# (as opposed to client-side timeouts tested by the Android app)
+# (as opposed to client-side timeouts tested by the Android app)
+# OVERVIEW:
+# ---------
+# - Test Case 1: Upload - Server Read Timeout (FAIL scenario)
+# - Test Case 2: Upload - Server Read Timeout (FIXED scenario)
+# - Test Case 3: Download - Server Write Timeout (requires curl)
+# - Test Case 4: Basic connectivity tests
+# - Test Case 2: Upload - Server Read Timeout (FIXED scenario)
+# - Test Case 3: Download - Server Write Timeout (requires curl)
+# - Test Case 4: Basic connectivity tests
+# - Test Case 2: Upload - Server Read Timeout (FIXED scenario)
+# - Test Case 3: Download - Server Write Timeout (requires curl)
+# - Test Case 4: Basic connectivity tests
+#
+###############################################################################
+
+### ============================================================================
+### BASIC CONNECTIVITY TESTS
+### ============================================================================
+
+### Test 1: Ping - Verify server is running
+# Expected: Immediate response with {"response": "pong"}
+GET http://localhost:8080/api/ping
+
+###
+
+### Test 2: Download Slow Server - Normal operation (fast client)
+# Expected: Completes successfully, receives 10KB in chunks with delays
+# Server sends 10 chunks of 1KB with 2 second delays
+GET http://localhost:8080/api/download/slow-server?delayBetweenChunks=2000
+
+###
+
+### Test 3: Upload Slow Server - Normal operation
+# Expected: Server reads slowly but completes successfully
+# Server delays 3 seconds between reading each chunk
+POST http://localhost:8080/api/upload/slow-server?delayBetweenReads=3000
+Content-Type: application/octet-stream
+
+Test data for upload endpoint. This is a small payload to test server-side slow reading.
+The server will introduce 3 second delays between reading each 1KB chunk of this data.
+
+###
+
+### ============================================================================
+### TEST CASE 1: Upload - Server Read Timeout FAILS ❌
+###
+### HOW TO TEST:
+### This test CANNOT be done purely with IntelliJ HTTP Client because we need
+###
+### SCENARIO: Client uploads data too slowly, server times out waiting
+### WINDOWS CMD:
+### ------------
+### SERVER TIMEOUT SETTING: connection-timeout: 10000ms (10 seconds)
+###    fsutil file createnew testfile.bin 1048576
+###
+### 2. Upload slowly (100 bytes/sec - will take ~2.9 hours, should timeout):
+###    curl -v --limit-rate 100 -X POST -H "Content-Type: application/octet-stream" --data-binary @testfile.bin http://localhost:8080/api/upload/slow-server?delayBetweenReads=0
+###
+### EXPECTED BEHAVIOR:
+### - Server will timeout after ~10 seconds (connection-timeout)
+###
+### - Server logs will show incomplete upload
+###
+### WHY IT FAILS:
+### The client sends data at 100 bytes/sec, which is extremely slow.
+### The server's connection-timeout (10 seconds) will trigger while waiting
+### for the client to send more data.
+###
+###############################################################################
+
+### 1. Create a 1MB test file:
+### Windows CMD:
+### fsutil file createnew testfile.bin 1048576
+### curl -v --limit-rate 100 -X POST -H "Content-Type: application/octet-stream" --data-binary @testfile.bin http://localhost:8080/api/upload/slow-server?delayBetweenReads=0
+### - You'll see "Empty reply from server" or similar error
+### EXPECTED: Server times out after ~10 seconds, "Empty reply from server"
+### ============================================================================
+### TEST CASE 2: Upload - Server Read Timeout FIXED ✅
+### ============================================================================
+###
+### SCENARIO: Same slow upload, but with increased server timeout
+###
+### HOW TO FIX:
+### Increase connection-timeout in application.yml:
+###   server:
+###     tomcat:
+###       connection-timeout: 60000  # Increase to 60 seconds
+###
+### Then restart the server and run the same curl command.
+###
+### EXPECTED BEHAVIOR:
+### - Server waits longer for client data
+### - Upload completes (or takes much longer to timeout)
+### - Demonstrates how timeout configuration affects server behavior
+###
+###############################################################################
+
+### ============================================================================
+### TEST CASE 3: Download - Server Write Timeout (Manual Test Required)
+### ============================================================================
+### FIX: Update application.yml
+### server.tomcat.connection-timeout: 60000  # Increase to 60 seconds
+### 2. TCP buffering means server writes usually succeed even with slow clients
+### Then restart server and run same curl command from Test Case 1
+###
+### EXPECTED: Server waits longer, upload completes successfully
+### WINDOWS CMD:
+### curl -v --limit-rate 500 http://localhost:8080/api/download/slow-server?delayBetweenChunks=1000 -o output.bin
+###
+### This downloads at 500 bytes/sec. The server sends 10KB with 1 second delays.
+###
+### EXPECTED BEHAVIOR:
+### - Server writes will eventually block when TCP buffer fills
+### TEST CASE 3: Download - Server Write Timeout
+### - You'll see warnings in server logs about slow writes
+###
+### SCENARIO: Client downloads too slowly, server write blocks
+###############################################################################
+
+### Test with medium-slow upload speed to see timeout threshold
+###
+### EXPECTED: Server write() blocks when TCP buffer fills
+### Watch server logs for timing anomalies and blocked write operations
+### curl -v --limit-rate 500 -X POST -H "Content-Type: application/octet-stream" --data-binary @testfile.bin http://localhost:8080/api/upload/slow-server?delayBetweenReads=0
+### NOTE: Server write timeouts are less common due to TCP buffering
+### Test: Upload with moderate data (should always succeed)
+POST http://localhost:8080/api/upload/slow-server?delayBetweenReads=1000
+Content-Type: application/octet-stream
+
+This is a moderate-sized test payload for the upload endpoint.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.
+The server will delay 1 second between reading each 1KB chunk.
+This should complete successfully even with delays because the client
+sends all the data quickly, and the server just reads it slowly.
+
+###
+
+### Test: Download with very long delays (tests client patience)
+# This will take ~50 seconds to complete (10 chunks × 5 seconds)
+# Tests if YOUR HTTP client times out waiting for server
+GET http://localhost:8080/api/download/slow-server?delayBetweenChunks=5000
+### TEST CASE 4: Upload - Timeout Threshold Testing
+###
+
+### Test different upload speeds to find timeout threshold
+# Server reads as fast as possible
+### 500 bytes/sec (should timeout):
+Content-Type: application/octet-stream
+
+### 5KB/sec (should succeed):
+This should complete almost instantly.
+
+###
+
+###############################################################################
+# SUMMARY OF SERVER TIMEOUT CONFIGURATION
+###############################################################################
+#
+# Current settings in application.yml:
+# ------------------------------------
+# server:
+#   tomcat:
+#     connection-timeout: 10000      # 10 sec - SERVER READ TIMEOUT
+#     keep-alive-timeout: 60000      # 60 sec - Keep-alive
+#
+# spring:
+#   mvc:
+#     async:
+#       request-timeout: 60000        # 60 sec - Async request timeout
+#
+# WHAT EACH TIMEOUT CONTROLS:
+# ---------------------------
+# SERVER TIMEOUT CONFIGURATION REFERENCE
+#    - How long server waits for client to send data
+#    - Affects UPLOADS (server reading from client)
+# application.yml settings:
+# - connection-timeout: 10000ms  (Server read timeout for uploads)
+# - keep-alive-timeout: 60000ms  (Idle connection timeout)
+# - request-timeout: 60000ms     (Async/streaming timeout)
+
+# See README.md for detailed timeout explanations

@@ -1,0 +1,119 @@
+###############################################################################
+# TimeoutServer - Basic API Tests
+###############################################################################
+# Quick tests for the 3 core endpoints
+# These are used by the Android client for timeout testing
+#
+# For SERVER-SIDE timeout tests, see: SERVER-TIMEOUT-TESTS.http
+###############################################################################
+
+### ============================================================================
+### 1. PING - Connectivity Test
+### ============================================================================
+# Should respond immediately with {"response": "pong"}
+
+GET http://localhost:8080/api/ping
+
+###
+
+### ============================================================================
+### 2. DOWNLOAD SLOW SERVER - Test with default delay (6 seconds)
+### ============================================================================
+# Server sends 10 chunks of 1KB with 6 second delays between chunks
+# Total time: ~60 seconds
+# Used by Android client to test READ TIMEOUT
+
+GET http://localhost:8080/api/download/slow-server
+
+###
+
+### ============================================================================
+### 3. DOWNLOAD SLOW SERVER - Test with custom delay (2 seconds)
+### ============================================================================
+# Server sends 10 chunks of 1KB with 2 second delays between chunks
+# Total time: ~20 seconds
+
+GET http://localhost:8080/api/download/slow-server?delayBetweenChunks=2000
+
+###
+
+### ============================================================================
+### 4. DOWNLOAD SLOW SERVER - Test with very short delay (500ms)
+### ============================================================================
+# Server sends 10 chunks of 1KB with 500ms delays between chunks
+# Total time: ~5 seconds
+# Should complete quickly
+
+GET http://localhost:8080/api/download/slow-server?delayBetweenChunks=500
+
+###
+
+### ============================================================================
+### 5. UPLOAD SLOW SERVER - Test with default delay (6 seconds)
+### ============================================================================
+# Server reads data in 1KB chunks with 6 second delays between reads
+# Used by Android client to test WRITE TIMEOUT
+
+POST http://localhost:8080/api/upload/slow-server
+Content-Type: application/octet-stream
+
+This is test data for the slow upload endpoint.
+The server will read this slowly with delays between chunks.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+
+###
+
+### ============================================================================
+### 6. UPLOAD SLOW SERVER - Test with custom delay (3 seconds)
+### ============================================================================
+# Server reads data in 1KB chunks with 3 second delays between reads
+
+POST http://localhost:8080/api/upload/slow-server?delayBetweenReads=3000
+Content-Type: application/octet-stream
+
+Testing with custom delay parameter.
+The server should delay 3 seconds between reading each 1KB chunk.
+This is a moderate-sized payload to observe the chunked reading behavior.
+Watch the server console logs to see each chunk being read with timestamps.
+
+###
+
+### ============================================================================
+### 7. UPLOAD SLOW SERVER - Test with no delay (0ms)
+### ============================================================================
+# Server reads data as fast as possible (no artificial delays)
+# Should complete almost instantly
+
+POST http://localhost:8080/api/upload/slow-server?delayBetweenReads=0
+Content-Type: application/octet-stream
+
+Fast upload test - server reads without delays.
+This should complete almost instantly.
+Check server logs to see rapid chunk reading.
+
+###
+
+### ============================================================================
+### 8. UPLOAD SLOW SERVER - Test with larger payload
+### ============================================================================
+# Larger data to see more chunks being processed
+
+POST http://localhost:8080/api/upload/slow-server?delayBetweenReads=1000
+Content-Type: application/octet-stream
+
+Larger test payload to generate multiple chunks.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.
+Nisi ut aliquip ex ea commodo consequat.
+Duis aute irure dolor in reprehenderit in voluptate velit esse.
+Cillum dolore eu fugiat nulla pariatur.
+Excepteur sint occaecat cupidatat non proident.
+Sunt in culpa qui officia deserunt mollit anim id est laborum.
+Repeat some text to make it bigger...
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+
+###
+
